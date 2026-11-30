@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -98,7 +99,7 @@ func (c *controller) NewDaemonSet(rawObj client.Object) *apps.DaemonSet {
 
 	if devicePlugin.Spec.InitImage == "" {
 		daemonSet.Spec.Template.Spec.InitContainers = nil
-		daemonSet.Spec.Template.Spec.Volumes = removeVolume(daemonSet.Spec.Template.Spec.Volumes, "nfd-features")
+		daemonSet.Spec.Template.Spec.Volumes = removeVolume(daemonSet.Spec.Template.Spec.Volumes, "nfd-sources")
 	} else {
 		setInitContainer(&daemonSet.Spec.Template.Spec, devicePlugin.Spec.InitImage)
 	}
@@ -148,15 +149,9 @@ func setInitContainer(spec *v1.PodSpec, imageName string) {
 }
 
 func removeVolume(volumes []v1.Volume, name string) []v1.Volume {
-	newVolumes := []v1.Volume{}
-
-	for _, volume := range volumes {
-		if volume.Name != name {
-			newVolumes = append(newVolumes, volume)
-		}
-	}
-
-	return newVolumes
+	return slices.DeleteFunc(slices.Clone(volumes), func(vol v1.Volume) bool {
+		return vol.Name == name
+	})
 }
 
 func processInitContainer(ds *apps.DaemonSet, dp *devicepluginv1.GpuDevicePlugin) bool {
@@ -165,7 +160,7 @@ func processInitContainer(ds *apps.DaemonSet, dp *devicepluginv1.GpuDevicePlugin
 	if dp.Spec.InitImage == "" {
 		if initContainers != nil {
 			ds.Spec.Template.Spec.InitContainers = nil
-			ds.Spec.Template.Spec.Volumes = removeVolume(ds.Spec.Template.Spec.Volumes, "nfd-features")
+			ds.Spec.Template.Spec.Volumes = removeVolume(ds.Spec.Template.Spec.Volumes, "nfd-sources")
 
 			return true
 		}
@@ -194,11 +189,87 @@ func processNodeSelector(ds *apps.DaemonSet, dp *devicepluginv1.GpuDevicePlugin)
 	return false
 }
 
+func volumesMatch(current, desired []v1.Volume) bool {
+	byName := make(map[string]string, len(current))
+
+	volumeHostPath := func(vol *v1.Volume) string {
+		if vol.HostPath == nil {
+			return ""
+		}
+
+		return vol.HostPath.Path
+	}
+
+	for i := range current {
+		byName[current[i].Name] = volumeHostPath(&current[i])
+	}
+
+	if len(byName) != len(desired) {
+		return false
+	}
+
+	for i := range desired {
+		path, ok := byName[desired[i].Name]
+		if !ok || path != volumeHostPath(&desired[i]) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func volumeMountsMatch(current, desired []v1.VolumeMount) bool {
+	if len(current) != len(desired) {
+		return false
+	}
+
+	for i := range desired {
+		if current[i].Name != desired[i].Name ||
+			current[i].MountPath != desired[i].MountPath ||
+			current[i].ReadOnly != desired[i].ReadOnly {
+			return false
+		}
+	}
+
+	return true
+}
+
+// processVolumes syncs the plugin container's volume mounts and the pod's
+// volumes with the DaemonSet template. This is needed when the operator is
+// upgraded and the template's mounts have changed, e.g. 0.37.1 -> 0.37.2
+// moved host's /dev/dri to /host/dev. Only the fields set by the template are
+// compared so that API server defaulting doesn't trigger endless updates.
+// The init container's nfd-sources volume is part of the desired state only
+// when an init image is set, so a leftover one gets removed.
+func processVolumes(ds *apps.DaemonSet, dp *devicepluginv1.GpuDevicePlugin) bool {
+	tmpl := deployments.GPUPluginDaemonSet().Spec.Template.Spec
+	spec := &ds.Spec.Template.Spec
+
+	desired := v1.PodSpec{Volumes: tmpl.Volumes}
+	if dp.Spec.InitImage != "" {
+		addVolumeIfMissing(&desired, "nfd-sources", "/etc/kubernetes/node-feature-discovery/source.d/", v1.HostPathDirectoryOrCreate)
+	}
+
+	if volumesMatch(spec.Volumes, desired.Volumes) &&
+		volumeMountsMatch(spec.Containers[0].VolumeMounts, tmpl.Containers[0].VolumeMounts) {
+		return false
+	}
+
+	spec.Volumes = desired.Volumes
+	spec.Containers[0].VolumeMounts = tmpl.Containers[0].VolumeMounts
+
+	return true
+}
+
 func (c *controller) UpdateDaemonSet(rawObj client.Object, ds *apps.DaemonSet) (updated bool) {
 	dp := rawObj.(*devicepluginv1.GpuDevicePlugin)
 
 	if ds.Spec.Template.Spec.Containers[0].Image != dp.Spec.Image {
 		ds.Spec.Template.Spec.Containers[0].Image = dp.Spec.Image
+		updated = true
+	}
+
+	if processVolumes(ds, dp) {
 		updated = true
 	}
 
