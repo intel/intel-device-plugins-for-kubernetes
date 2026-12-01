@@ -3,8 +3,8 @@ kind: IaaDevicePlugin
 metadata:
   name: iaadeviceplugin-sample
 spec:
-  image: intel/intel-iaa-plugin:0.37.2
-  initImage: intel/intel-idxd-config-initcontainer:0.37.2
+  image: intel/intel-iaa-plugin:0.37.3
+  initImage: intel/intel-idxd-config-initcontainer:0.37.3
   sharedDevNum: 10
   logLevel: 4
   nodeSelector:
