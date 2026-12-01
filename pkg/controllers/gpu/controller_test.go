@@ -280,3 +280,111 @@ func TestUpdateDamonSetGPU(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdateDaemonSetGPUVolumes verifies that a DaemonSet created by an
+// older operator (0.37.1: /dev/dri and /sys/class/drm mounts) gets its
+// volumes and mounts synced with the current template.
+func TestUpdateDaemonSetGPUVolumes(t *testing.T) {
+	c := &controller{}
+
+	for _, initImage := range []string{"", "intel/intel-gpu-initcontainer:devel"} {
+		t.Run("initimage="+initImage, func(t *testing.T) {
+			dp := &devicepluginv1.GpuDevicePlugin{}
+			dp.Name = "gpu-upgrade-testing"
+			dp.Spec.InitImage = initImage
+
+			expected := c.NewDaemonSet(dp)
+			ds := expected.DeepCopy()
+
+			spec := &ds.Spec.Template.Spec
+			spec.Containers[0].VolumeMounts = []v1.VolumeMount{
+				{Name: "devfs", MountPath: "/dev/dri", ReadOnly: true},
+				{Name: "sysfsdrm", MountPath: "/sys/class/drm", ReadOnly: true},
+				{Name: "kubeletsockets", MountPath: "/var/lib/kubelet/device-plugins"},
+				{Name: "cdipath", MountPath: "/var/run/cdi"},
+			}
+
+			volumes := []v1.Volume{
+				{Name: "devfs", VolumeSource: v1.VolumeSource{HostPath: &v1.HostPathVolumeSource{Path: "/dev/dri"}}},
+				{Name: "sysfsdrm", VolumeSource: v1.VolumeSource{HostPath: &v1.HostPathVolumeSource{Path: "/sys/class/drm"}}},
+			}
+
+			for _, vol := range spec.Volumes {
+				if vol.Name != "devfs" {
+					volumes = append(volumes, vol)
+				}
+			}
+
+			spec.Volumes = volumes
+
+			// Should update volumes and mounts to match the new simpler template.
+			if !c.UpdateDaemonSet(dp, ds) {
+				t.Fatal("daemonset with old volumes wasn't updated")
+			}
+
+			if !reflect.DeepEqual(expected.Spec.Template.Spec, ds.Spec.Template.Spec) {
+				t.Errorf("updated daemonset differs from expected: %s", cmp.Diff(expected.Spec.Template.Spec, ds.Spec.Template.Spec))
+			}
+
+			// Simulate API server defaulting; it must not trigger a new update.
+			unset := v1.HostPathUnset
+
+			for i := range ds.Spec.Template.Spec.Volumes {
+				if hp := ds.Spec.Template.Spec.Volumes[i].HostPath; hp != nil && hp.Type == nil {
+					hp.Type = &unset
+				}
+			}
+
+			// Tests that the volume update above doesn't trigger a new update.
+			if c.UpdateDaemonSet(dp, ds) {
+				t.Error("up-to-date daemonset was updated")
+			}
+		})
+	}
+}
+
+// TestUpdateDaemonSetGPURemoveInitImage verifies that dropping the init image
+// from the CR also removes the init container's nfd-sources volume.
+func TestUpdateDaemonSetGPURemoveInitImage(t *testing.T) {
+	c := &controller{}
+
+	dp := &devicepluginv1.GpuDevicePlugin{}
+	dp.Name = "gpu-initimage-testing"
+	dp.Spec.InitImage = "intel/intel-gpu-initcontainer:devel"
+
+	ds := c.NewDaemonSet(dp)
+
+	dp.Spec.InitImage = ""
+	expected := c.NewDaemonSet(dp)
+
+	if !c.UpdateDaemonSet(dp, ds) {
+		t.Fatal("daemonset wasn't updated after init image removal")
+	}
+
+	if !reflect.DeepEqual(expected.Spec.Template.Spec, ds.Spec.Template.Spec) {
+		t.Errorf("updated daemonset differs from expected: %s", cmp.Diff(expected.Spec.Template.Spec, ds.Spec.Template.Spec))
+	}
+}
+
+// TestUpdateDaemonSetGPULeftoverNfdSources verifies that an nfd-sources
+// volume left behind by an older operator (which removed the init container
+// but not its volume) is cleaned up even when all other volumes match.
+func TestUpdateDaemonSetGPULeftoverNfdSources(t *testing.T) {
+	c := &controller{}
+
+	dp := &devicepluginv1.GpuDevicePlugin{}
+	dp.Name = "gpu-leftover-testing"
+
+	expected := c.NewDaemonSet(dp)
+	ds := expected.DeepCopy()
+
+	addVolumeIfMissing(&ds.Spec.Template.Spec, "nfd-sources", "/etc/kubernetes/node-feature-discovery/source.d/", v1.HostPathDirectoryOrCreate)
+
+	if !c.UpdateDaemonSet(dp, ds) {
+		t.Fatal("daemonset with leftover nfd-sources volume wasn't updated")
+	}
+
+	if !reflect.DeepEqual(expected.Spec.Template.Spec, ds.Spec.Template.Spec) {
+		t.Errorf("updated daemonset differs from expected: %s", cmp.Diff(expected.Spec.Template.Spec, ds.Spec.Template.Spec))
+	}
+}
