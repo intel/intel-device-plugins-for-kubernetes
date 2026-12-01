@@ -2,7 +2,7 @@
   path: /spec/template/spec/containers/-
   value:
     name: intel-gpu-levelzero
-    image: intel/intel-gpu-levelzero:0.37.2
+    image: intel/intel-gpu-levelzero:0.37.3
     imagePullPolicy: IfNotPresent
     args:
       - "-v=2"
