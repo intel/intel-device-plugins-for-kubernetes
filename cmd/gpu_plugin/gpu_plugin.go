@@ -727,6 +727,20 @@ func (dp *devicePlugin) getTopologyInfoForCard(cardPath string, devSpecs []plugi
 	return topo
 }
 
+func (dp *devicePlugin) addMonitoringSpecs(monitor map[string][]pluginapi.DeviceSpec, cardPath string,
+	devProps *DeviceProperties, devSpecs []pluginapi.DeviceSpec) {
+	res := monitorResourceCombined
+	if dp.options.monitoringMode != monitoringModeSingle {
+		res = devProps.monitorResource()
+	}
+
+	monitorSpecs := append(slices.Clone(devSpecs), dp.createMeiDeviceSpecs(cardPath)...)
+
+	klog.V(4).Infof("For %s/%s, adding nodes: %+v", res, monitorID, monitorSpecs)
+
+	monitor[res] = append(monitor[res], monitorSpecs...)
+}
+
 func (dp *devicePlugin) scan() (dpapi.DeviceTree, error) {
 	files, err := os.ReadDir(dp.sysfsDrmDir)
 	if err != nil {
@@ -744,14 +758,22 @@ func (dp *devicePlugin) scan() (dpapi.DeviceTree, error) {
 
 		devProps.fetch(cardPath)
 
-		// Skip devices that are PFs with VFs or have no driver associated.
-		if devProps.isPfWithVfs || devProps.driver() == "" {
+		if devProps.driver() == "" {
 			continue
 		}
 
 		devSpecs := dp.createDeviceSpecsFromDrmFiles(cardPath)
 
 		if len(devSpecs) == 0 {
+			continue
+		}
+
+		if dp.options.enableMonitoring {
+			dp.addMonitoringSpecs(monitor, cardPath, devProps, devSpecs)
+		}
+
+		// PFs with VFs are not allocatable, but they are part of the monitoring resource.
+		if devProps.isPfWithVfs {
 			continue
 		}
 
@@ -765,22 +787,6 @@ func (dp *devicePlugin) scan() (dpapi.DeviceTree, error) {
 		for i := 0; i < dp.options.sharedDevNum; i++ {
 			devID := fmt.Sprintf("%s-%d", name, i)
 			devTree.AddDevice(devProps.driver(), devID, deviceInfo)
-		}
-
-		if dp.options.enableMonitoring {
-			mei := dp.createMeiDeviceSpecs(cardPath)
-			monitorSpecs := append(devSpecs, mei...)
-
-			if dp.options.monitoringMode == monitoringModeSingle {
-				klog.V(4).Infof("For %s/%s, adding nodes: %+v", monitorResourceCombined, monitorID, monitorSpecs)
-
-				monitor[monitorResourceCombined] = append(monitor[monitorResourceCombined], monitorSpecs...)
-			} else {
-				res := devProps.monitorResource()
-				klog.V(4).Infof("For %s/%s, adding nodes: %+v", res, monitorID, monitorSpecs)
-
-				monitor[res] = append(monitor[res], monitorSpecs...)
-			}
 		}
 	}
 
