@@ -95,6 +95,7 @@ func addSysfsDriTree(root string, opts *genOptions, i int) error {
 	data := []byte(strconv.Itoa(opts.DevMemSize))
 	file := filepath.Join(base, "lmem_total_bytes")
 
+	//nolint:gosec // Fake sysfs attributes intentionally use kernel-like read permissions.
 	if err := os.WriteFile(file, data, fileMode); err != nil {
 		return err
 	}
@@ -115,6 +116,7 @@ func addSysfsDriTree(root string, opts *genOptions, i int) error {
 	data = []byte("0x8086")
 	file = filepath.Join(base, "device", "vendor")
 
+	//nolint:gosec // Fake sysfs attributes intentionally use kernel-like read permissions.
 	if err := os.WriteFile(file, data, fileMode); err != nil {
 		return err
 	}
@@ -128,6 +130,7 @@ func addSysfsDriTree(root string, opts *genOptions, i int) error {
 	data = []byte(strconv.Itoa(node))
 	file = filepath.Join(base, "device", "numa_node")
 
+	//nolint:gosec // Fake sysfs attributes intentionally use kernel-like read permissions.
 	if err := os.WriteFile(file, data, fileMode); err != nil {
 		return err
 	}
@@ -137,6 +140,7 @@ func addSysfsDriTree(root string, opts *genOptions, i int) error {
 		data = []byte(strconv.Itoa(opts.VfsPerPf))
 		file = filepath.Join(base, "device", "sriov_numvfs")
 
+		//nolint:gosec // Fake sysfs attributes intentionally use kernel-like read permissions.
 		if err := os.WriteFile(file, data, fileMode); err != nil {
 			return err
 		}
@@ -166,6 +170,7 @@ func addSysfsBusTree(root string, opts *genOptions, i int) error {
 	data := []byte("0x4905")
 	file := filepath.Join(base, "device")
 
+	//nolint:gosec // Fake sysfs attributes intentionally use kernel-like read permissions.
 	if err := os.WriteFile(file, data, fileMode); err != nil {
 		return err
 	}
