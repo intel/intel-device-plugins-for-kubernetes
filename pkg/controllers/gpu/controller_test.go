@@ -43,8 +43,8 @@ func (c *controller) newDaemonSetExpected(rawObj client.Object) *apps.DaemonSet 
 	directoryOrCreate := v1.HostPathDirectoryOrCreate
 	directory := v1.HostPathDirectory
 	recursiveReadOnly := v1.RecursiveReadOnlyIfPossible
-	maxUnavailable := intstr.FromInt(1)
-	maxSurge := intstr.FromInt(0)
+	maxUnavailable := intstr.FromInt32(1)
+	maxSurge := intstr.FromInt32(0)
 
 	daemonSet := apps.DaemonSet{
 		TypeMeta: metav1.TypeMeta{
