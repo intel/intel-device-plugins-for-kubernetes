@@ -220,7 +220,7 @@ When NFD's NodeFeatureRules for Intel GPUs are installed, nodes are labeled with
 
 GPU plugin does __not__ setup SR-IOV. It has to be configured by the cluster admin.
 
-GPU plugin does however support provisioning Virtual Functions (VFs) to containers for a SR-IOV enabled GPU. When the plugin detects a GPU with SR-IOV VFs configured, it will only provision the VFs and leaves the PF device on the host.
+GPU plugin does however support provisioning Virtual Functions (VFs) to containers for a SR-IOV enabled GPU. When the plugin detects a GPU with SR-IOV VFs configured, it will only provision the VFs and leaves the PF device on the host. The PF device is still included in the [monitoring resource](./monitoring.md), as metrics for the GPU are collected via the PF.
 
 ### CDI support
 

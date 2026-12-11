@@ -609,6 +609,65 @@ func TestScan(t *testing.T) {
 	}
 }
 
+// TestScanSriovPfInMonitoring verifies that a PF with VFs is not allocatable
+// but its device nodes are still included in the monitoring resource.
+func TestScanSriovPfInMonitoring(t *testing.T) {
+	tc := TestCaseDetails{
+		sysfsdirs: []string{
+			"card0/device/drm/card0",
+			"card1/device/drm/card1",
+		},
+		sysfsfiles: map[string][]byte{
+			"card0/device/vendor":       []byte("0x8086"),
+			"card0/device/sriov_numvfs": []byte("1"),
+			"card1/device/vendor":       []byte("0x8086"),
+		},
+		symlinkfiles: map[string]string{
+			"card0/device/driver": "drivers/xe",
+			"card1/device/driver": "drivers/xe",
+		},
+		devfsdirs: []string{"card0", "card1"},
+	}
+
+	for _, mode := range []string{monitoringModeSingle, monitoringModeSplit} {
+		t.Run(mode, func(t *testing.T) {
+			sysfs, devfs, err := createTestFiles(t.TempDir(), tc)
+			if err != nil {
+				t.Fatalf("Unexpected error: %+v", err)
+			}
+
+			plugin := newDevicePlugin(sysfs, devfs, cliOptions{
+				sharedDevNum:     1,
+				enableMonitoring: true,
+				monitoringMode:   mode,
+			})
+
+			tree, err := plugin.scan()
+			if err != nil {
+				t.Fatalf("Unexpected error: %+v", err)
+			}
+
+			if _, ok := tree[deviceTypeXe]["card1-0"]; !ok || len(tree[deviceTypeXe]) != 1 {
+				t.Errorf("Expected only VF card1 to be allocatable, got %v", tree[deviceTypeXe])
+			}
+
+			res := monitorResourceCombined
+			if mode == monitoringModeSplit {
+				res = deviceTypeXe + monitorSuffix
+			}
+
+			expected := dpapi.NewDeviceInfoWithTopologyHints(v1beta1.Healthy, []v1beta1.DeviceSpec{
+				{HostPath: path.Join(devfs, "dri", "card0"), ContainerPath: path.Join(devfs, "dri", "card0"), Permissions: "rw"},
+				{HostPath: path.Join(devfs, "dri", "card1"), ContainerPath: path.Join(devfs, "dri", "card1"), Permissions: "rw"},
+			}, nil, nil, nil, nil, nil)
+
+			if !expected.Equal(tree[res][monitorID]) {
+				t.Errorf("Monitoring resource %s doesn't contain both PF and VF nodes: %+v", res, tree[res])
+			}
+		})
+	}
+}
+
 // TestScanDriverUnbindRebind mimics unbinding GPUs from their driver and
 // binding them back, possibly to another driver, while the plugin keeps
 // scanning. A card without a driver must not be advertised under any resource,
