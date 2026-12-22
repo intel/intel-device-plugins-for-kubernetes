@@ -87,6 +87,34 @@ func newTestServer() *server {
 	}
 }
 
+func startTestGRPCServer(t *testing.T, srv *server) {
+	t.Helper()
+
+	sock := filepath.Join(t.TempDir(), "device-plugin.sock")
+
+	var lc net.ListenConfig
+
+	lis, err := lc.Listen(context.Background(), "unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	srv.grpcServer = grpc.NewServer()
+	srv.setState(serving)
+	go maybeLogError(func() error { return srv.grpcServer.Serve(lis) }, "unable to start server")
+
+	err = waitForServer(sock, time.Second)
+	if err != nil {
+		t.Fatalf("gRPC server not ready: %v", err)
+	}
+
+	t.Cleanup(func() {
+		if srv.getState() != terminating {
+			_ = srv.Stop()
+		}
+	})
+}
+
 // Minimal implementation of deviceplugin.RegistrationServer interface
 
 func (k *kubeletStub) Register(ctx context.Context, r *pluginapi.RegisterRequest) (*pluginapi.Empty, error) {
@@ -711,6 +739,78 @@ func TestListAndWatch(t *testing.T) {
 		if err == nil && tt.errorOnCall != 0 {
 			t.Errorf("Test case '%s': expected an error, but got nothing", tt.name)
 		}
+	}
+}
+
+func TestListAndWatchSendFailureEndsOnlyStream(t *testing.T) {
+	srv := newTestServer()
+	startTestGRPCServer(t, srv)
+
+	failing := &listAndWatchServerStub{
+		testServer:  srv,
+		generateErr: 2,
+		cdata:       make(chan []*pluginapi.Device, 2),
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListAndWatch(&pluginapi.Empty{}, failing) }()
+
+	select {
+	case <-failing.cdata:
+	case <-time.After(time.Second):
+		t.Fatal("ListAndWatch did not send initial devices")
+	}
+
+	srv.Update(map[string]DeviceInfo{"dev1": {state: pluginapi.Healthy}})
+
+	select {
+	case err := <-errCh:
+		if err == nil || !strings.Contains(err.Error(), "cannot update device list") {
+			t.Fatalf("ListAndWatch error = %v, want send error", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ListAndWatch did not return after stream send failure")
+	}
+
+	if state := srv.getState(); state != serving {
+		t.Fatalf("server state = %v, want serving", state)
+	}
+
+	next := &listAndWatchServerStub{
+		testServer: srv,
+		cdata:      make(chan []*pluginapi.Device, 4),
+	}
+	nextErrCh := make(chan error, 1)
+	go func() { nextErrCh <- srv.ListAndWatch(&pluginapi.Empty{}, next) }()
+
+	select {
+	case devices := <-next.cdata:
+		if len(devices) != 1 || devices[0].ID != "dev1" {
+			t.Fatalf("initial devices = %v, want dev1", devices)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not send initial devices")
+	}
+
+	srv.Update(map[string]DeviceInfo{"dev2": {state: pluginapi.Unhealthy}})
+	select {
+	case devices := <-next.cdata:
+		if len(devices) != 1 || devices[0].ID != "dev2" {
+			t.Fatalf("updated devices = %v, want dev2", devices)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not receive update")
+	}
+
+	if err := srv.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	select {
+	case err := <-nextErrCh:
+		if err != nil {
+			t.Fatalf("replacement ListAndWatch error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not exit after Stop")
 	}
 }
 
