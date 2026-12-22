@@ -87,6 +87,25 @@ func newTestServer() *server {
 	}
 }
 
+func startTestGRPCServer(t *testing.T, srv *server) {
+	t.Helper()
+
+	sock := filepath.Join(t.TempDir(), "device-plugin.sock")
+	lis, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv.grpcServer = grpc.NewServer()
+	srv.setState(serving)
+	go maybeLogError(func() error { return srv.grpcServer.Serve(lis) }, "unable to start server")
+
+	err = waitForServer(sock, time.Second)
+	if err != nil {
+		t.Fatalf("gRPC server not ready: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Stop() })
+}
+
 // Minimal implementation of deviceplugin.RegistrationServer interface
 
 func (k *kubeletStub) Register(ctx context.Context, r *pluginapi.RegisterRequest) (*pluginapi.Empty, error) {
@@ -260,6 +279,33 @@ func TestStop(t *testing.T) {
 	srv := newTestServer()
 	if err := srv.Stop(); err == nil {
 		t.Error("Calling Stop() before Serve() is successful")
+	}
+}
+
+func TestUpdateAfterStop(t *testing.T) {
+	srv := newTestServer()
+	startTestGRPCServer(t, srv)
+
+	if err := srv.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		for range 10 {
+			srv.Update(map[string]DeviceInfo{"dev1": {state: pluginapi.Healthy}})
+		}
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Update blocked after Stop")
+	}
+
+	if err := srv.Stop(); err != nil {
+		t.Fatalf("second Stop: %v", err)
 	}
 }
 
@@ -597,6 +643,7 @@ type listAndWatchServerStub struct {
 	testServer  *server
 	generateErr int
 	sendCounter int
+	ctx         context.Context
 }
 
 func (s *listAndWatchServerStub) Send(resp *pluginapi.ListAndWatchResponse) error {
@@ -613,7 +660,10 @@ func (s *listAndWatchServerStub) Send(resp *pluginapi.ListAndWatchResponse) erro
 }
 
 func (s *listAndWatchServerStub) Context() context.Context {
-	return nil
+	if s.ctx != nil {
+		return s.ctx
+	}
+	return context.Background()
 }
 
 func (s *listAndWatchServerStub) RecvMsg(m any) error {
@@ -714,6 +764,102 @@ func TestListAndWatch(t *testing.T) {
 	}
 }
 
+func TestListAndWatchSendFailureEndsOnlyStream(t *testing.T) {
+	srv := newTestServer()
+	startTestGRPCServer(t, srv)
+
+	failing := &listAndWatchServerStub{
+		testServer:  srv,
+		generateErr: 2,
+		cdata:       make(chan []*pluginapi.Device, 2),
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListAndWatch(&pluginapi.Empty{}, failing) }()
+
+	srv.Update(map[string]DeviceInfo{"dev1": {state: pluginapi.Healthy}})
+
+	select {
+	case err := <-errCh:
+		if err == nil || !strings.Contains(err.Error(), "cannot update device list") {
+			t.Fatalf("ListAndWatch error = %v, want send error", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ListAndWatch did not return after stream send failure")
+	}
+
+	if state := srv.getState(); state != serving {
+		t.Fatalf("server state = %v, want serving", state)
+	}
+
+	next := &listAndWatchServerStub{
+		testServer: srv,
+		cdata:      make(chan []*pluginapi.Device, 4),
+	}
+	nextErrCh := make(chan error, 1)
+	go func() { nextErrCh <- srv.ListAndWatch(&pluginapi.Empty{}, next) }()
+
+	select {
+	case devices := <-next.cdata:
+		if len(devices) != 1 || devices[0].ID != "dev1" {
+			t.Fatalf("initial devices = %v, want dev1", devices)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not send initial devices")
+	}
+
+	srv.Update(map[string]DeviceInfo{"dev2": {state: pluginapi.Unhealthy}})
+	select {
+	case devices := <-next.cdata:
+		if len(devices) != 1 || devices[0].ID != "dev2" {
+			t.Fatalf("updated devices = %v, want dev2", devices)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not receive update")
+	}
+
+	if err := srv.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	select {
+	case err := <-nextErrCh:
+		if err != nil {
+			t.Fatalf("replacement ListAndWatch error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("replacement ListAndWatch did not exit after Stop")
+	}
+}
+
+func TestListAndWatchContextCancel(t *testing.T) {
+	srv := newTestServer()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	stream := &listAndWatchServerStub{
+		testServer: srv,
+		cdata:      make(chan []*pluginapi.Device, 1),
+		ctx:        ctx,
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListAndWatch(&pluginapi.Empty{}, stream) }()
+
+	select {
+	case <-stream.cdata:
+	case <-time.After(time.Second):
+		t.Fatal("ListAndWatch did not send initial devices")
+	}
+
+	cancel()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("ListAndWatch returned %v after context cancel, want nil", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ListAndWatch did not exit after context cancel")
+	}
+}
+
 func TestGetDevicePluginOptions(t *testing.T) {
 	srv := newTestServer()
 	if _, err := srv.GetDevicePluginOptions(context.Background(), nil); err != nil {
@@ -792,6 +938,70 @@ func TestNewServer(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	srv := newTestServer()
 	srv.Update(make(map[string]DeviceInfo))
+}
+
+func TestUpdateLatestSnapshotOnly(t *testing.T) {
+	srv := newTestServer()
+
+	done := make(chan struct{})
+	go func() {
+		srv.Update(map[string]DeviceInfo{"first": {}})
+		srv.Update(map[string]DeviceInfo{"second": {}})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Update blocked with no ListAndWatch receiver")
+	}
+
+	select {
+	case devices := <-srv.updatesCh:
+		if len(devices) != 1 {
+			t.Fatalf("pending devices = %v, want only latest snapshot", devices)
+		}
+		if _, ok := devices["second"]; !ok {
+			t.Fatalf("pending devices = %v, want second", devices)
+		}
+	default:
+		t.Fatal("expected a pending update")
+	}
+}
+
+func TestConcurrentUpdateAndStop(t *testing.T) {
+	srv := newTestServer()
+	startTestGRPCServer(t, srv)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				srv.Update(map[string]DeviceInfo{"dev1": {state: pluginapi.Healthy}})
+			}
+		}()
+	}
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = srv.Stop()
+		}()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("concurrent Update/Stop did not finish")
+	}
 }
 
 func maybeLogError(f func() error, message string) {
