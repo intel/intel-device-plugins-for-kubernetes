@@ -85,9 +85,10 @@ func newServer(devType string,
 	preStartContainer preStartContainerFunc,
 	getPreferredAllocation getPreferredAllocationFunc,
 	allocate allocateFunc) devicePluginServer {
+	// updatesCh has capacity 1 so Update can replace a pending snapshot without blocking.
 	return &server{
 		devType:                devType,
-		updatesCh:              make(chan map[string]DeviceInfo, 1), // TODO: is 1 needed?
+		updatesCh:              make(chan map[string]DeviceInfo, 1),
 		devices:                make(map[string]DeviceInfo),
 		allocate:               allocate,
 		postAllocate:           postAllocate,
@@ -122,7 +123,6 @@ func (srv *server) sendDevices(stream pluginapi.DevicePlugin_ListAndWatchServer)
 	klog.V(4).Info("Sending to kubelet", resp.Devices)
 
 	if err := stream.Send(resp); err != nil {
-		_ = srv.Stop()
 		return fmt.Errorf("cannot update device list: %w", err)
 	}
 
@@ -136,13 +136,21 @@ func (srv *server) ListAndWatch(empty *pluginapi.Empty, stream pluginapi.DeviceP
 		return err
 	}
 
-	for srv.devices = range srv.updatesCh {
-		if err := srv.sendDevices(stream); err != nil {
-			return err
+	ctx := stream.Context()
+	for {
+		select {
+		case devices, ok := <-srv.updatesCh:
+			if !ok {
+				return nil
+			}
+			srv.devices = devices
+			if err := srv.sendDevices(stream); err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			return nil
 		}
 	}
-
-	return nil
 }
 
 func (srv *server) Allocate(ctx context.Context, rqt *pluginapi.AllocateRequest) (*pluginapi.AllocateResponse, error) {
@@ -232,7 +240,14 @@ func (srv *server) Stop() error {
 		return errors.New("can't stop non-existing gRPC server. Calling Stop() before Serve()?")
 	}
 
-	srv.setState(terminating)
+	srv.stateMutex.Lock()
+	if srv.state == terminating {
+		srv.stateMutex.Unlock()
+		return nil
+	}
+	srv.state = terminating
+	srv.stateMutex.Unlock()
+
 	srv.grpcServer.Stop()
 	close(srv.updatesCh)
 
@@ -241,7 +256,24 @@ func (srv *server) Stop() error {
 
 // Update sends updates from Manager to ListAndWatch's event loop.
 func (srv *server) Update(devices map[string]DeviceInfo) {
-	srv.updatesCh <- devices
+	srv.stateMutex.Lock()
+	defer srv.stateMutex.Unlock()
+
+	if srv.state == terminating {
+		return
+	}
+
+	select {
+	case srv.updatesCh <- devices:
+	default:
+		// No ListAndWatch receiver is consuming updates (for example after a
+		// stale stream ended). Keep only the latest snapshot.
+		select {
+		case <-srv.updatesCh:
+		default:
+		}
+		srv.updatesCh <- devices
+	}
 }
 
 func (srv *server) setState(state serverState) {
