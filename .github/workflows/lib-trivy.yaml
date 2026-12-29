@@ -30,11 +30,11 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Run Trivy in config mode for deployments
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: config
         scan-ref: deployments/
@@ -48,11 +48,11 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Run Trivy in config mode for dockerfiles
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: config
         scan-ref: build/docker/
@@ -65,11 +65,11 @@ jobs:
     name: Scan licenses
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Run Trivy in fs mode
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: fs
         scan-ref: .
@@ -84,11 +84,11 @@ jobs:
     name: Scan vulnerabilities
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - name: Run Trivy in fs mode
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: fs
         scan-ref: .

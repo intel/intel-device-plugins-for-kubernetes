@@ -27,7 +27,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y python3-venv git
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: main
@@ -49,7 +49,7 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html/* $HOME/output/
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.35
@@ -61,7 +61,7 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html $HOME/output/0.35
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.36
@@ -73,7 +73,7 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html $HOME/output/0.36
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.37

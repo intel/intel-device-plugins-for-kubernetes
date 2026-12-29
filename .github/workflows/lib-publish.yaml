@@ -33,7 +33,7 @@ jobs:
           sudo systemctl stop clamav-freshclam.service
           sudo freshclam
       - name: Cache clamav databases
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: /var/lib/clamav
           key: clamav-${{ github.run_id }}
@@ -64,10 +64,10 @@ jobs:
           - intel-idxd-config-initcontainer
           - intel-npu-plugin
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
@@ -79,7 +79,7 @@ jobs:
         run: |
           ORG="${INPUTS_REGISTRY}" TAG="${INPUTS_IMAGE_TAG}" make "${IMAGE_NAME}" BUILDER=docker
       - name: Trivy scan for image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: ${{ inputs.registry }}/${{ matrix.image }}:${{ inputs.image_tag }}
@@ -89,7 +89,7 @@ jobs:
           sudo mkdir -p /var/lib/clamav
           sudo chmod a+rwx /var/lib/clamav
       - name: Retrieve AV database
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: /var/lib/clamav
           key: clamav-${{ github.run_id }}
@@ -112,7 +112,7 @@ jobs:
           INPUTS_REGISTRY: ${{ inputs.registry }}
           INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
       - name: Login
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_PASS }}
@@ -132,7 +132,7 @@ jobs:
           INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
       - name: Install cosign
         if: ${{ inputs.image_tag != 'devel' }}
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab #v4.1.4
+        uses: sigstore/cosign-installer@v4.1.4
       - name: Keyless image sign
         if: ${{ inputs.image_tag != 'devel' }}
         run: |
