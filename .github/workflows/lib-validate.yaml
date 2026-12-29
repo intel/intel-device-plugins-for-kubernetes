@@ -17,6 +17,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       with:
         fetch-depth: 0
+        persist-credentials: false
     - name: Set up doc directory
       run: |
         mkdir $HOME/output
@@ -35,6 +36,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
         with:
           go-version-file: go.mod
@@ -53,6 +56,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: make check-charts
   build:
@@ -60,6 +65,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
         with:
           go-version-file: go.mod
@@ -87,8 +94,12 @@ jobs:
           - 1.35.x
           - 1.36.x
           - 1.37.x
+    env:
+      ENVTEST_VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
         with:
           go-version-file: go.mod
@@ -96,7 +107,7 @@ jobs:
       - name: Install envtest and k8s control plane
         run: |
           go install sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.24
-          setup-envtest use ${{ matrix.version }}
+          setup-envtest use "${ENVTEST_VERSION}"
       - name: Run envtest
         run: |
-          KUBEBUILDER_ASSETS=$(setup-envtest use -i -p path ${{ matrix.version }}) make envtest
+          KUBEBUILDER_ASSETS=$(setup-envtest use -i -p path "${ENVTEST_VERSION}") make envtest

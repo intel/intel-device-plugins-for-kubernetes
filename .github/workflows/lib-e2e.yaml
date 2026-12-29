@@ -36,12 +36,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Describe test environment
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
-          echo "Event name: ${{ github.event_name }}"
-          echo "Actor: ${{ github.actor }}"
-          echo "Ref: ${{ github.ref }}"
-          echo "SHA: ${{ github.sha }}"
+          echo "Event name: ${EVENT_NAME}"
+          echo "Actor: ${ACTOR}"
+          echo "Ref: ${REF}"
+          echo "SHA: ${SHA}"
           echo "Images: $IMAGES"
           echo "Target job: $TARGET_JOB"
       - name: Run e2e tests

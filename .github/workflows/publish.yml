@@ -11,9 +11,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
 jobs:
   build:
-
+    name: Build documentation
     permissions:
       contents: write # for Git to git push
     runs-on: ubuntu-26.04
@@ -27,6 +31,7 @@ jobs:
       with:
         fetch-depth: 0
         ref: main
+        persist-credentials: false
     - name: Set up doc directory
       run: |
         mkdir $HOME/output
@@ -48,6 +53,7 @@ jobs:
       with:
         fetch-depth: 0
         ref: release-0.35
+        persist-credentials: false
     - name: Build release-0.35
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)
@@ -59,6 +65,7 @@ jobs:
       with:
         fetch-depth: 0
         ref: release-0.36
+        persist-credentials: false
     - name: Build release-0.36
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)
@@ -70,6 +77,7 @@ jobs:
       with:
         fetch-depth: 0
         ref: release-0.37
+        persist-credentials: false
     - name: Build release-0.37
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)

@@ -9,22 +9,30 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: helm-release
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Package & Push charts
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      packages: write
+      packages: write # for publishing charts to GHCR
     env:
       REGISTRY: ghcr.io/intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - name: Check charts
         run: make check-charts
       - name: Login to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "${GHCR_TOKEN}" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
       - name: Package & push charts
         run: |
           mkdir -p _work/charts

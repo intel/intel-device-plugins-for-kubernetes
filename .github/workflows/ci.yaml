@@ -10,33 +10,33 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: read # for workflows that inspect pull requests
 
 jobs:
   trivy:
     permissions:
-      actions: read
+      actions: read # for reading workflow metadata during SARIF upload
       contents: read
-      security-events: write
-    uses: "./.github/workflows/lib-trivy.yaml"
+      security-events: write # for uploading Trivy findings
+    uses: "$/.github/workflows/lib-trivy.yaml"
 
   validate:
-    uses: "./.github/workflows/lib-validate.yaml"
+    uses: "$/.github/workflows/lib-validate.yaml"
 
   codeql:
     permissions:
-      actions: read
+      actions: read # for reading workflow metadata during CodeQL analysis
       contents: read
-      security-events: write
-    uses: "./.github/workflows/lib-codeql.yaml"
+      security-events: write # for uploading CodeQL findings
+    uses: "$/.github/workflows/lib-codeql.yaml"
 
   build:
     needs:
       - trivy
       - validate
-    uses: "./.github/workflows/lib-build.yaml"
+    uses: "$/.github/workflows/lib-build.yaml"
 
   e2e:
     needs:
      - build
-    uses: "./.github/workflows/lib-e2e.yaml"
+    uses: "$/.github/workflows/lib-e2e.yaml"

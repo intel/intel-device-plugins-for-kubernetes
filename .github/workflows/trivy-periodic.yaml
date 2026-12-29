@@ -9,16 +9,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: trivy-periodic-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   trivy-scan-vulns:
     permissions:
-      security-events: write
-      actions: read
+      security-events: write # for uploading Trivy findings
+      actions: read # for reading workflow metadata during SARIF upload
     runs-on: ubuntu-26.04
     name: Scan vulnerabilities
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        persist-credentials: false
     - name: Run Trivy in fs mode
       # Don't fail in case of vulnerabilities, report them in the next step
       continue-on-error: true

@@ -20,7 +20,7 @@ on:
         type: boolean
 
 permissions:
-  actions: read
+  actions: read # for reading workflow metadata during SARIF upload
   contents: read
 
 jobs:
@@ -31,6 +31,8 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        persist-credentials: false
     - name: Run Trivy in config mode for deployments
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
       with:
@@ -47,6 +49,8 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        persist-credentials: false
     - name: Run Trivy in config mode for dockerfiles
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
       with:
@@ -62,6 +66,8 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        persist-credentials: false
     - name: Run Trivy in fs mode
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
       with:
@@ -73,12 +79,14 @@ jobs:
 
   trivy-scan-vulns:
     permissions:
-      security-events: write
+      security-events: write # for uploading Trivy findings
     runs-on: ubuntu-26.04
     name: Scan vulnerabilities
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        persist-credentials: false
     - name: Run Trivy in fs mode
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
       with:

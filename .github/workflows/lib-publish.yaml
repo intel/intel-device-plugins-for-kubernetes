@@ -10,12 +10,16 @@ on:
         default: "docker.io/intel"
         required: false
         type: string
+    secrets:
+      DOCKERHUB_USER:
+        required: true
+      DOCKERHUB_PASS:
+        required: true
 env:
   no_base_check: "['intel-idxd-config-initcontainer', 'crypto-perf', 'intel-gpu-levelzero']"
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   av_database:
@@ -39,7 +43,9 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      id-token: write
+      id-token: write # for keyless image signing
+    env:
+      IMAGE_NAME: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +65,8 @@ jobs:
           - intel-npu-plugin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
         with:
           go-version-file: go.mod
@@ -66,9 +74,10 @@ jobs:
       - run: make -e vendor
       - name: Build image
         env:
-          IMAGE_NAME: ${{ matrix.image }}
+          INPUTS_REGISTRY: ${{ inputs.registry }}
+          INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
-          ORG=${{ inputs.registry }} TAG=${{ inputs.image_tag }} make ${IMAGE_NAME} BUILDER=docker
+          ORG="${INPUTS_REGISTRY}" TAG="${INPUTS_IMAGE_TAG}" make "${IMAGE_NAME}" BUILDER=docker
       - name: Trivy scan for image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
@@ -98,23 +107,35 @@ jobs:
       - name: Test image base layer
         # Don't run base layer check for selected images
         if: ${{ !contains(fromJson(env.no_base_check), matrix.image) }}
-        run: IMG=${{ inputs.registry }}/${{ matrix.image }}:${{ inputs.image_tag }} make test-image-base-layer BUILDER=docker
+        run: IMG="${INPUTS_REGISTRY}/${IMAGE_NAME}:${INPUTS_IMAGE_TAG}" make test-image-base-layer BUILDER=docker
+        env:
+          INPUTS_REGISTRY: ${{ inputs.registry }}
+          INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
       - name: Login
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_PASS }}
       - name: Push
-        run: docker push ${{ inputs.registry }}/${{ matrix.image }}:${{ inputs.image_tag }}
+        run: docker push "${INPUTS_REGISTRY}/${IMAGE_NAME}:${INPUTS_IMAGE_TAG}"
+        env:
+          INPUTS_REGISTRY: ${{ inputs.registry }}
+          INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
       - name: Get image digest
         if: ${{ inputs.image_tag != 'devel' }}
         id: digest
         run: |
-          echo "image_sha=$(docker inspect --format='{{index .RepoDigests 0}}' ${{ inputs.registry }}/${{ matrix.image }}:${{ inputs.image_tag }})" >> $GITHUB_OUTPUT
+          image_sha=$(docker inspect --format='{{index .RepoDigests 0}}' "${INPUTS_REGISTRY}/${IMAGE_NAME}:${INPUTS_IMAGE_TAG}")
+          echo "image_sha=${image_sha}" >> "$GITHUB_OUTPUT"
+        env:
+          INPUTS_REGISTRY: ${{ inputs.registry }}
+          INPUTS_IMAGE_TAG: ${{ inputs.image_tag }}
       - name: Install cosign
         if: ${{ inputs.image_tag != 'devel' }}
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab #v4.1.4
       - name: Keyless image sign
         if: ${{ inputs.image_tag != 'devel' }}
         run: |
-          cosign sign --yes ${{ steps.digest.outputs.image_sha }}
+          cosign sign --yes "${STEPS_DIGEST_OUTPUTS_IMAGE_SHA}"
+        env:
+          STEPS_DIGEST_OUTPUTS_IMAGE_SHA: ${{ steps.digest.outputs.image_sha }}
