@@ -9,7 +9,7 @@ permissions:
 jobs:
   image:
     name: Build image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         image:
@@ -53,7 +53,7 @@ jobs:
           make ${IMAGE_NAME} BUILDER=${BUILDER_NAME}
   imageubi:
     name: Build UBI image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         image:

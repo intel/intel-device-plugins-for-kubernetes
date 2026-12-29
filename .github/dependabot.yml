@@ -8,6 +8,17 @@ updates:
     ignore:
       - dependency-name: "k8s.io/*"
 
+  # Dependencies listed in docs/requirements.txt
+  - package-ecosystem: "pip"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+      day: "sunday"
+    groups:
+      docs:
+        patterns:
+          - "*"
+
   # Check updates to action versions in .github/workflows
   - package-ecosystem: "github-actions"
     directory: "/"
