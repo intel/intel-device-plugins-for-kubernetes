@@ -27,7 +27,7 @@ jobs:
   trivy-scan-deployments:
     name: Scan deployments
     if: ${{ inputs.deployments }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -43,7 +43,7 @@ jobs:
   trivy-scan-dockerfiles:
     name: Scan Dockerfiles
     if: ${{ inputs.dockerfiles }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -57,7 +57,7 @@ jobs:
         trivyignores: .trivyignore.yaml
 
   trivy-scan-licenses:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     name: Scan licenses
     steps:
     - name: Checkout
@@ -74,7 +74,7 @@ jobs:
   trivy-scan-vulns:
     permissions:
       security-events: write
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     name: Scan vulnerabilities
     steps:
     - name: Checkout

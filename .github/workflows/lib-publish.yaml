@@ -20,7 +20,7 @@ permissions:
 jobs:
   av_database:
     name: Download AV database
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Install clamav and update databases
         run: |
@@ -36,7 +36,7 @@ jobs:
   image:
     name: Build image
     needs: av_database
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write
