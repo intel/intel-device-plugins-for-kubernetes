@@ -10,7 +10,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/intel/xpumanager/xpumd/exporter/intelxpuinfo/api v0.2.4-1
 	github.com/klauspost/cpuid/v2 v2.4.2
-	github.com/onsi/ginkgo/v2 v2.40.1
+	github.com/onsi/ginkgo/v2 v2.40.3
 	github.com/onsi/gomega v1.47.4
 	github.com/prometheus/client_model v0.6.3
 	github.com/prometheus/common v0.75.0
