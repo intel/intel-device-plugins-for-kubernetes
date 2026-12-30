@@ -20,19 +20,21 @@ on:
         type: boolean
 
 permissions:
-  actions: read
+  actions: read # for reading workflow metadata during SARIF upload
   contents: read
 
 jobs:
   trivy-scan-deployments:
     name: Scan deployments
     if: ${{ inputs.deployments }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
     - name: Run Trivy in config mode for deployments
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: config
         scan-ref: deployments/
@@ -43,12 +45,14 @@ jobs:
   trivy-scan-dockerfiles:
     name: Scan Dockerfiles
     if: ${{ inputs.dockerfiles }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
     - name: Run Trivy in config mode for dockerfiles
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: config
         scan-ref: build/docker/
@@ -57,13 +61,15 @@ jobs:
         trivyignores: .trivyignore.yaml
 
   trivy-scan-licenses:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     name: Scan licenses
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
     - name: Run Trivy in fs mode
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: fs
         scan-ref: .
@@ -73,14 +79,16 @@ jobs:
 
   trivy-scan-vulns:
     permissions:
-      security-events: write
-    runs-on: ubuntu-24.04
+      security-events: write # for uploading Trivy findings
+    runs-on: ubuntu-26.04
     name: Scan vulnerabilities
     steps:
     - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
     - name: Run Trivy in fs mode
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: fs
         scan-ref: .

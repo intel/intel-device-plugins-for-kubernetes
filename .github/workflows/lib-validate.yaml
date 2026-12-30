@@ -8,15 +8,16 @@ permissions:
 jobs:
   docs:
     name: Check docs are buildable
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y python3-venv
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
+        persist-credentials: false
     - name: Set up doc directory
       run: |
         mkdir $HOME/output
@@ -32,10 +33,12 @@ jobs:
     permissions:
       pull-requests: read # for golangci/golangci-lint-action to fetch pull requests
     name: lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
@@ -44,23 +47,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libze1 libze-dev
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v7
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.13.2
           args: -v --timeout 5m
   helm:
     name: Check Helm charts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v5.1.0
       - run: make check-charts
   build:
     name: Build and check device plugins
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
@@ -80,23 +87,27 @@ jobs:
       #  run: bash <(curl -s https://codecov.io/bash)
   envtest:
     name: Test APIs using envtest
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         version:
           - 1.35.x
           - 1.36.x
           - 1.37.x
+    env:
+      ENVTEST_VERSION: ${{ matrix.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
       - name: Install envtest and k8s control plane
         run: |
           go install sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.24
-          setup-envtest use ${{ matrix.version }}
+          setup-envtest use "${ENVTEST_VERSION}"
       - name: Run envtest
         run: |
-          KUBEBUILDER_ASSETS=$(setup-envtest use -i -p path ${{ matrix.version }}) make envtest
+          KUBEBUILDER_ASSETS=$(setup-envtest use -i -p path "${ENVTEST_VERSION}") make envtest

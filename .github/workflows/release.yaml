@@ -5,12 +5,16 @@ on:
       - 'v*'
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: read # for reusable workflows that inspect pull requests
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   tag_fix:
     name: Prepare image tag
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       fixed_tag: ${{ steps.fix.outputs.tag }}
     env:
@@ -22,11 +26,11 @@ jobs:
 
   trivy:
     name: Trivy
-    uses: "./.github/workflows/lib-trivy.yaml"
+    uses: "$/.github/workflows/lib-trivy.yaml"
     permissions:
-      actions: read
+      actions: read # for reading workflow metadata during SARIF upload
       contents: read
-      security-events: write
+      security-events: write # for uploading Trivy findings
     with:
       deployments: false
       dockerfiles: false
@@ -37,11 +41,13 @@ jobs:
     name: Build & Publish
     permissions:
       contents: read
-      id-token: write
+      id-token: write # for keyless image signing
     needs:
       - trivy
       - tag_fix
-    uses: "./.github/workflows/lib-publish.yaml"
-    secrets: inherit
+    uses: "$/.github/workflows/lib-publish.yaml"
+    secrets:
+      DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+      DOCKERHUB_PASS: ${{ secrets.DOCKERHUB_PASS }}
     with:
       image_tag: ${{ needs.tag_fix.outputs.fixed_tag }}

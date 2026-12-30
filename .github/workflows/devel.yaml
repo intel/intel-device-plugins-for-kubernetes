@@ -6,43 +6,43 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: read # for workflows that inspect pull requests
 
 jobs:
   trivy:
     permissions:
-      actions: read
+      actions: read # for reading workflow metadata during SARIF upload
       contents: read
-      security-events: write
-    uses: "./.github/workflows/lib-trivy.yaml"
+      security-events: write # for uploading Trivy findings
+    uses: "$/.github/workflows/lib-trivy.yaml"
 
   validate:
-    uses: "./.github/workflows/lib-validate.yaml"
+    uses: "$/.github/workflows/lib-validate.yaml"
 
   codeql:
     permissions:
-      actions: read
+      actions: read # for reading workflow metadata during CodeQL analysis
       contents: read
-      security-events: write
-    uses: "./.github/workflows/lib-codeql.yaml"
+      security-events: write # for uploading CodeQL findings
+    uses: "$/.github/workflows/lib-codeql.yaml"
 
   scorecard:
     permissions:
       contents: read
-      id-token: write
-      security-events: write
-    uses: "./.github/workflows/lib-scorecard.yaml"
+      id-token: write # for publishing the OpenSSF scorecard
+      security-events: write # for uploading scorecard findings
+    uses: "$/.github/workflows/lib-scorecard.yaml"
 
   build:
     needs:
       - validate
       - trivy
-    uses: "./.github/workflows/lib-build.yaml"
+    uses: "$/.github/workflows/lib-build.yaml"
 
   e2e:
     needs:
       - build
-    uses: "./.github/workflows/lib-e2e.yaml"
+    uses: "$/.github/workflows/lib-e2e.yaml"
 
   # devel image push
   publish:
@@ -50,9 +50,11 @@ jobs:
     if: false
     permissions:
       contents: read
-      id-token: write
+      id-token: write # for keyless image signing
     needs:
       - e2e
       - build
-    uses: "./.github/workflows/lib-publish.yaml"
-    secrets: inherit
+    uses: "$/.github/workflows/lib-publish.yaml"
+    secrets:
+      DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+      DOCKERHUB_PASS: ${{ secrets.DOCKERHUB_PASS }}

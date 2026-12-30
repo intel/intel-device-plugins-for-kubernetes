@@ -11,22 +11,27 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
 jobs:
   build:
-
+    name: Build documentation
     permissions:
       contents: write # for Git to git push
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y python3-venv git
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: main
+        persist-credentials: false
     - name: Set up doc directory
       run: |
         mkdir $HOME/output
@@ -44,10 +49,11 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html/* $HOME/output/
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.35
+        persist-credentials: false
     - name: Build release-0.35
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)
@@ -55,10 +61,11 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html $HOME/output/0.35
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.36
+        persist-credentials: false
     - name: Build release-0.36
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)
@@ -66,10 +73,11 @@ jobs:
         rm -rf _work/venv
         make vhtml
         mv _build/html $HOME/output/0.36
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         ref: release-0.37
+        persist-credentials: false
     - name: Build release-0.37
       run: |
         GITHUB_SHA=$(git rev-parse HEAD)
