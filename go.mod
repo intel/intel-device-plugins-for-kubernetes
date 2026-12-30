@@ -11,7 +11,7 @@ require (
 	github.com/intel/xpumanager/xpumd/exporter/intelxpuinfo/api v0.2.4-1
 	github.com/klauspost/cpuid/v2 v2.4.2
 	github.com/onsi/ginkgo/v2 v2.40.3
-	github.com/onsi/gomega v1.47.5
+	github.com/onsi/gomega v1.47.6
 	github.com/prometheus/client_model v0.6.3
 	github.com/prometheus/common v0.75.0
 	golang.org/x/sys v0.51.0
