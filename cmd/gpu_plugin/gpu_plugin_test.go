@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"errors"
 
@@ -1929,5 +1930,47 @@ func TestCreateMeiDeviceSpecs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// recordingNotifier records the device trees a scan publishes without stopping
+// the scan loop.
+type recordingNotifier struct {
+	trees []dpapi.DeviceTree
+}
+
+func (n *recordingNotifier) Notify(newDeviceTree dpapi.DeviceTree) {
+	n.trees = append(n.trees, newDeviceTree)
+}
+
+// A scan that cannot read sysfs must not publish a tree at all. Notify reads a
+// device type missing from the tree as that type having disappeared, so
+// publishing an empty tree deregisters every GPU on the node until a later scan
+// succeeds, even though the plugin meant to retry.
+func TestSysFsGpuScanKeepsDevicesWhenScanFails(t *testing.T) {
+	dp := newDevicePlugin("/nonexistent-sysfs", "", cliOptions{sharedDevNum: 1, preferredAllocationPolicy: "none"})
+	dp.scanTicker = time.NewTicker(10 * time.Millisecond)
+
+	notifier := &recordingNotifier{}
+
+	done := make(chan error, 1)
+
+	go func() { done <- dp.sysFsGpuScan(notifier) }()
+
+	time.Sleep(50 * time.Millisecond)
+	dp.scanDone <- true
+
+	if err := <-done; err != nil {
+		t.Errorf("scan loop returned an error: %+v", err)
+	}
+
+	for i, tree := range notifier.trees {
+		if tree == nil {
+			t.Errorf("update %d published a nil device tree", i)
+		}
+	}
+
+	if len(notifier.trees) != 0 {
+		t.Errorf("expected no device tree while scans fail, got %d", len(notifier.trees))
 	}
 }

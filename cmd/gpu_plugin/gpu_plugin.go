@@ -492,19 +492,23 @@ func (dp *devicePlugin) sysFsGpuScan(notifier dpapi.Notifier) error {
 	for {
 		devTree, err := dp.scan()
 		if err != nil {
+			// Notify reads a device type missing from the tree as that type
+			// having disappeared, so a failed scan must not be published: it
+			// would deregister every GPU on the node until the next scan
+			// succeeds. Retry on the next tick instead.
 			klog.Warning("Failed to scan: ", err)
-		}
+		} else {
+			for name, prev := range previousCount {
+				count := devTree.DeviceTypeCount(name)
+				if count != prev {
+					klog.V(1).Infof("GPU scan update: %d->%d '%s' resources found", prev, count, name)
 
-		for name, prev := range previousCount {
-			count := devTree.DeviceTypeCount(name)
-			if count != prev {
-				klog.V(1).Infof("GPU scan update: %d->%d '%s' resources found", prev, count, name)
-
-				previousCount[name] = count
+					previousCount[name] = count
+				}
 			}
-		}
 
-		notifier.Notify(devTree)
+			notifier.Notify(devTree)
+		}
 
 		select {
 		case <-dp.scanDone:
