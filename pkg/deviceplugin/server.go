@@ -122,7 +122,6 @@ func (srv *server) sendDevices(stream pluginapi.DevicePlugin_ListAndWatchServer)
 	klog.V(4).Info("Sending to kubelet", resp.Devices)
 
 	if err := stream.Send(resp); err != nil {
-		_ = srv.Stop()
 		return fmt.Errorf("cannot update device list: %w", err)
 	}
 
