@@ -89,9 +89,8 @@ func readFile(fpath string) (string, error) {
 // VFIO_BDF<devNum counter> environment variables set by scan() to VFIO_BDF<0,1, ...>
 // based on device resources requested by the container.
 func (dp *DevicePlugin) PostAllocate(response *pluginapi.AllocateResponse) error {
-	tempMap := make(map[string]string)
-
 	for _, cresp := range response.ContainerResponses {
+		tempMap := make(map[string]string, len(cresp.Envs))
 		counter := 0
 
 		for k := range cresp.Envs {

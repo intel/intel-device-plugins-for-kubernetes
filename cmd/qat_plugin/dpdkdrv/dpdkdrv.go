@@ -497,9 +497,8 @@ func (dp *DevicePlugin) isValidVfDeviceID(vfDevID string) bool {
 
 // PostAllocate implements PostAllocator interface for vfio based QAT plugin.
 func (dp *DevicePlugin) PostAllocate(response *pluginapi.AllocateResponse) error {
-	tempMap := make(map[string]string)
-
 	for _, cresp := range response.ContainerResponses {
+		tempMap := make(map[string]string, len(cresp.Envs))
 		counter := 0
 
 		for k := range cresp.Envs {

@@ -17,6 +17,7 @@ package dpdkdrv
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"reflect"
@@ -759,5 +760,52 @@ func TestPostAllocate(t *testing.T) {
 				t.Errorf("Unexpected value %s", value)
 			}
 		}
+	}
+}
+
+func TestPostAllocateMultipleContainers(t *testing.T) {
+	response := &pluginapi.AllocateResponse{
+		ContainerResponses: []*pluginapi.ContainerAllocateResponse{
+			{
+				Envs: map[string]string{
+					"QAT1": "0000:01:00.0",
+					"QAT2": "0000:02:00.0",
+				},
+			},
+			{
+				Envs: map[string]string{
+					"QAT3": "0000:03:00.0",
+				},
+			},
+		},
+	}
+
+	dp := &DevicePlugin{}
+	if err := dp.PostAllocate(response); err != nil {
+		t.Fatalf("Unexpected error: %+v", err)
+	}
+
+	first := response.ContainerResponses[0].Envs
+	if len(first) != 2 {
+		t.Fatalf("container 0: expected 2 env vars, got %d (%v)", len(first), first)
+	}
+	gotFirst := map[string]struct{}{
+		first["QAT0"]: {},
+		first["QAT1"]: {},
+	}
+	wantFirst := map[string]struct{}{
+		"0000:01:00.0": {},
+		"0000:02:00.0": {},
+	}
+	if !maps.Equal(gotFirst, wantFirst) {
+		t.Errorf("container 0: expected values %v, got envs %v", wantFirst, first)
+	}
+
+	second := response.ContainerResponses[1].Envs
+	wantSecond := map[string]string{
+		"QAT0": "0000:03:00.0",
+	}
+	if !maps.Equal(second, wantSecond) {
+		t.Errorf("container 1: expected envs %v, got %v", wantSecond, second)
 	}
 }
